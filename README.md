@@ -1,11 +1,88 @@
-<div align="center">
+# ARVIS AI Robot Companion — ESP32-C3 Pro Mini Setup & Hardware Guide
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+**ARVIS** হলো **ESP32-C3 Pro Mini** ভিত্তিক একটি স্মার্ট এআই ডেস্কটপ রোবট কম্প্যানিয়ন। এতে ১.৩" OLED ডিসপ্লে, MPU6050 মোশন সেন্সর, TTP223 টাচ সেন্সর, INMP441 মাইক্রোফোন এবং MAX98357A স্পিকারের মাধ্যমে বাংলা ও ইংরেজিতে মানুষের মতো ভয়েস কথা বলা, আবহাওয়া/AQI দেখা, পমোডোরো, ডেইলি টাস্ক, ৩টি গেম এবং ফোনের মাধ্যমে রিমোট কন্ট্রোল (`http://arvis.local`) সুবিধা রয়েছে।
 
-  <h1>Built with AI Studio</h2>
+---
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## ১. প্রয়োজনীয় যন্ত্রাংশ ও সেফ পিনআউট (Verified ESP32-C3 Pro Mini Wiring)
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+নিচের পিনআউটটি **ESP32-C3 Pro Mini / SuperMini** বোর্ডের জন্য নিরাপদ এবং কোনো স্ট্র্যাপিং বা USB পিনের সাথে কনফ্লিক্ট করে না:
 
-</div>
+| যন্ত্রাংশ (Component) | পিন কানেকশন (Pinout) | নোট |
+|---|---|---|
+| **1.3" I2C OLED** (`SH1106` / `SSD1306`) | `SDA → GPIO 4`, `SCL → GPIO 5`, `VCC → 3.3V`, `GND → GND` | বেশিরভাগ ১.৩" OLED-এ `SH1106` (`0x3C`) থাকে |
+| **MPU6050 Gyro / Accel** | `SDA → GPIO 4`, `SCL → GPIO 5`, `VCC → 3.3V`, `GND → GND` | OLED-এর সাথে একই I2C বাস (`0x68`) শেয়ার করে |
+| **TTP223 Touch Sensor** | `I/O (SIG) → GPIO 3`, `VCC → 3.3V`, `GND → GND` | নিরাপদ নন-স্ট্র্যাপিং পিন |
+| **INMP441 I2S Mic** | `SCK → GPIO 6`, `WS → GPIO 7`, `SD → GPIO 10`, `L/R → GND`, `VDD → 3.3V`, `GND → GND` | `L/R` অবশ্যই `GND`-তে লাগাবেন |
+| **MAX98357A I2S Amp** | `BCLK → GPIO 6`, `LRC → GPIO 7`, `DIN → GPIO 1`, `VIN → 5V`, `GND → GND` | পুরো ভলিউমের জন্য `VIN` সুইচের পর `5V`-এ দিন |
+| **4Ω 3W Speaker** | `Spk (+) → Amp (+)`, `Spk (-) → Amp (-)` | অডিও ও মানুষের মতো ভয়েস আউটপুট |
+| **Battery % Monitor** *(ঐচ্ছিক)* | `LiPo (+) → 100kΩ → GPIO 0 (ADC1) → 100kΩ → GND` | বুট পিন `GPIO 2` এড়াতে নিরাপদ `GPIO 0` ব্যবহার করা হয়েছে |
+| **J5019 + LiPo + Switch** | `LiPo → J5019 B+/B-`, `OUT+ → Switch → ESP32 5V & Amp VIN` | সুইচ অফ থাকলেও Type-C দিয়ে ব্যাটারি চার্জ হবে |
+
+> ⚠️ **সতর্কতা — যেসব পিন কখনো ব্যবহার করবেন না:**
+> - **GPIO 18, GPIO 19** (Native USB D-/D+)
+> - **GPIO 2, GPIO 8, GPIO 9** (Boot/Strapping পিন)
+
+---
+
+## ২. Arduino IDE সেটিংস (খুবই জরুরি)
+
+কোড কম্পাইল ও আপলোড করার আগে Arduino IDE-এর **Tools** মেনু থেকে নিচের সেটিংসগুলো অবশ্যই ঠিক করে নিন:
+
+- **Board:** `ESP32C3 Dev Module`
+- **USB CDC On Boot:** `Enabled` *(Serial মনিটর এবং USB কানেকশনের জন্য)*
+- **Partition Scheme:** `Huge APP (3MB No OTA / 1MB SPIFFS)` *(WiFiManager + U8g2 + TLS একসাথে ফিট করার জন্য এটি সিলেক্ট করা জরুরি, নাহলে "Sketch too big" এরর আসবে)*
+- **Flash Size:** `4MB (32Mb)`
+
+### প্রয়োজনীয় Arduino লাইব্রেরি (Library Manager থেকে ইনস্টল করুন):
+1. **U8g2** *(by oliver)*
+2. **WiFiManager** *(by tzapu)*
+3. **MPU6050** *(by Electronic Cats)*
+4. **ArduinoJson** *(Version 7 by Benoit Blanchon)*
+
+*(WebServer, ESPmDNS, Preferences, HTTPClient ও Wire বিল্ট-ইনভাবে ESP32 বোর্ড প্যাকেজেই থাকে।)*
+
+---
+
+## ৩. ফার্মওয়্যার কনফিগার ও আপলোড
+
+1. ওয়েব অ্যাপের **Arduino Code** ট্যাব থেকে:
+   - আপনার OLED ড্রাইভার (`SH1106` বা `SSD1306`) সিলেক্ট করুন।
+   - **ARVIS Server URL** বক্সে আপনার অ্যাক্সেসযোগ্য **Shared App URL** অথবা লোকাল পিসির সার্ভার লিংক দিন।
+   - ভাষা (`বাংলা` বা `EN`), পছন্দমতো Human Voice (`Zephyr`, `Kore`, `Puck`, `Charon`, `Fenrir`) এবং শহরের **Latitude / Longitude** দিন।
+2. **Download `.ino`** বা **Copy Code** করে Arduino IDE-তে ওপেন করে ESP32-C3 Pro Mini বোর্ডে আপলোড করুন।
+
+---
+
+## ৪. প্রথমবার Wi-Fi ও মোবাইল রিমোট সেটআপ
+
+1. রোবট চালু হলে প্রথমে **৩ সেকেন্ডের `"A R V I S"`** অ্যানিমেশন ও সাউন্ড হবে।
+2. প্রথমবার Wi-Fi কানেক্ট করতে ফোনের Wi-Fi থেকে **`ARVIS-Setup`** নেটওয়ার্কে কানেক্ট করুন।
+3. ব্রাউজারে `192.168.4.1` পেজ খুললে আপনার বাসার Wi-Fi নাম ও পাসওয়ার্ড দিয়ে Save করুন।
+4. রোবট Wi-Fi-এ কানেক্ট হয়ে গেলে একই Wi-Fi-এ থাকা ফোনের ব্রাউজার থেকে **`http://arvis.local`** খুলে স্ক্রিন, মুড, পমোডোরো, ডেইলি টাস্ক, অ্যালার্ম, নোট এবং **Hardware Self-Test** কন্ট্রোল করতে পারবেন।
+
+---
+
+## ৫. টাচ ও মোশন কন্ট্রোল (ব্যবহারবিধি)
+
+### TTP223 Touch Sensor (`GPIO 3`)
+- **১ বার ট্যাপ (Single Tap):** ভয়েস অ্যাসিস্ট্যান্ট চালু (INMP441 দিয়ে ২ সেকেন্ড কথা শুনবে এবং MAX98357A স্পিকারে উত্তর বলবে)। *পমোডোরো স্ক্রিনে স্টার্ট/পজ, টাস্ক স্ক্রিনে চেক/আনচেক এবং গেম স্ক্রিনে গেম শুরু করে।*
+- **২ বার ট্যাপ (Double Tap):** পরবর্তী স্ক্রিনে যাবে (`Face → Clock → Weather/AQI → Pomodoro → Message → Tasks → Games`)।
+- **৩ বার ট্যাপ (Triple Tap):** Games বা Tasks স্ক্রিনে আইটেম পরিবর্তন করে।
+- **৪ বার ট্যাপ (Quad Tap):** **One-Click Hardware Self-Test** চালু করে (OLED, MPU6050, Touch, Audio ও ADC চেক করে)।
+- **লং প্রেস (১.২ সেকেন্ড চেপে ধরা):** Sleep / Wake টগল করে (অথবা গেম থেকে বের হয়)।
+
+### MPU6050 মোশন সেন্সর
+- **পাওয়ার-অন বেস ক্যালিব্রেশন:** ARVIS চালু হওয়ার সময় রোবট যে অ্যাঙ্গেলে বা পজিশনে থাকবে, সেটিকে অটোমেটিক **০-বেস (Base)** হিসেবে ধরে নেয় (ফোনের রিমোট বাটনেও পুনরায় বেস সেট করা যায়)।
+- **ঝাঁকুনি (Shake):** রোবটকে ঝাঁকালে **Dizzy** মুড দেখাবে ও মানুষের মতো প্রতিক্রিয়া/সাউন্ড করবে।
+- **উল্টো করা (Upside-Down):** বেস পজিশন থেকে উল্টে রাখলে ঘুমিয়ে পড়বে (Sleep)।
+- **সোজা করে নাড়ানো:** ঘুমন্ত অবস্থা থেকে সোজা করে ধরলে জেগে উঠবে (Wake)।
+- **ডানে/বামে কাত করা (Tilt):** `Games` মেনুতে গেম বদলায় এবং `Dodge` গেম খেলে।
+
+---
+
+## ৬. ESP32-C3 Pro Mini হার্ডওয়্যার স্পেশাল নোট
+
+- **Wi-Fi স্থায়িত্ব:** Pro Mini / SuperMini বোর্ডের ছোট অ্যান্টেনায় Wi-Fi ড্রপ ঠেকাতে কোডে `WIFI_POWER_8_5dBm` সেট করা আছে।
+- **র‍্যাম (400KB SRAM, No PSRAM) সুরক্ষা:** মাইক্রোফোন ১৬kHz-এ রেকর্ড করে ২:১ ডাউনস্যাম্পলিংয়ের মাধ্যমে নিরাপদ **32KB (8kHz)** বাফারে AI-তে পাঠায়, যাতে HTTPS/TLS কানেকশনে র‍্যাম শেষ হয়ে ক্র্যাশ না করে।
+- **ভাষা ও OLED লেখা:** ছোট ১.৩" OLED স্ক্রিনের বিল্ট-ইন ফন্টে শুধু **ইংরেজি অক্ষর** দেখা যায়, তবে স্পিকারের মাধ্যমে **বাংলা ও ইংরেজি দুই ভাষাতেই** স্বাভাবিক মানুষের মতো কণ্ঠে উত্তর শোনা যাবে।
