@@ -1,0 +1,2 @@
+Helix MP3/AAC decoders (C) RealNetworks, licensed under the RPSL/RCSL: see libhelix-mp3/LICENSE.txt, RPSL.txt, RCSL.txt.
+Taken from https://github.com/pschatzmann/arduino-libhelix (include paths adjusted, small memory helper replaced).

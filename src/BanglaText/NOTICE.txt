@@ -1,0 +1,6 @@
+BanglaText (c) 2024 Mamunul Mazid, MIT License (see LICENSE). https://github.com/mamunul/BanglaText
+This is a modified copy bundled with ARVIS. Changes:
+ - Utility/BanglaTextCommon.hpp : always build the embedded variant (EMBEDDED); BTTextSize got a 'miny' field.
+ - Utility/BTGlyphDecoder.*     : index arrays use a bounds-safe vector (the original read past the ends for some letter sequences).
+ - Utility/BanglaTextRenderer.cpp: skip glyphs that do not exist in the font (division by zero crash), no heap leak per call,
+                                    loop counters widened, miny reported for baseline alignment.
